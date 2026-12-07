@@ -136,9 +136,10 @@
               <span>Contas pagas</span>
               <strong id="kpiBillsPaid">0</strong>
             </article>
-            <article class="kpi-chip warning">
+            <article id="kpiOverdueCard" class="kpi-chip warning clickable" role="button" tabindex="0" aria-haspopup="dialog" title="Ver todas as contas atrasadas">
               <span>Contas atrasadas</span>
               <strong id="kpiBillsOverdue">0</strong>
+              <small id="kpiBillsOverdueInfo" class="kpi-note"></small>
             </article>
             <article class="kpi-chip success">
               <span>Ganhos motorista</span>
@@ -186,6 +187,10 @@
             <div>
               <h2>Contas Fixas</h2>
               <p>Cadastro de despesas recorrentes</p>
+            </div>
+            <div class="month-pill">
+              <span>Mês</span>
+              <select id="billsMonthSelector" class="month-select" aria-label="Mês das contas fixas"></select>
             </div>
           </header>
           <section class="card form-card">
@@ -536,6 +541,17 @@
           <button id="modal-cancel" class="row-action neutral" type="button">Cancelar</button>
           <button id="modal-confirm" class="row-action" type="button">Confirmar</button>
         </div>
+      </div>
+    </div>
+
+    <div id="overdue-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="overdue-title">
+      <div class="modal-card overdue-card">
+        <div class="overdue-head">
+          <h3 id="overdue-title">Contas atrasadas</h3>
+          <button id="overdue-close" class="row-action neutral" type="button">Fechar</button>
+        </div>
+        <p id="overdue-summary"></p>
+        <div id="overdue-list" class="overdue-list"></div>
       </div>
     </div>
 

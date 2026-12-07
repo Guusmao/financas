@@ -1645,3 +1645,74 @@ tbody tr:last-child td {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================
+   Card de contas atrasadas (clicável) e lista geral
+   ========================================================== */
+.kpi-chip.clickable {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.kpi-chip.clickable:hover {
+  background: var(--marker-soft);
+}
+
+.kpi-chip.clickable:focus-visible {
+  outline: 2px solid var(--ledger);
+  outline-offset: -4px;
+}
+
+.kpi-note {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.overdue-card {
+  max-width: 560px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.overdue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.overdue-head h3 {
+  margin: 0;
+}
+
+#overdue-summary {
+  margin: 6px 0 10px;
+}
+
+.overdue-list {
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.overdue-month + .overdue-month {
+  margin-top: 14px;
+}
+
+.overdue-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.overdue-month-head h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+}
