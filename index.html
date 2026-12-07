@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#123047" />
+    <meta name="theme-color" content="#123b2c" />
     <meta name="application-name" content="Finanças" />
     <meta name="apple-mobile-web-app-title" content="Finanças" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -13,7 +13,7 @@
     <title>Finanças Pessoais</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16.png" />
@@ -33,7 +33,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
         </button>
         <div class="brand topbar-brand">
-          <div class="brand-mark">$</div>
+          <div class="brand-mark">R$</div>
           <h1>Finanças</h1>
         </div>
       </header>
@@ -52,7 +52,7 @@
       <aside id="drawer-menu" class="drawer">
         <div class="drawer-header">
           <div class="brand">
-            <div class="brand-mark">$</div>
+            <div class="brand-mark">R$</div>
             <div>
               <h1>Finanças</h1>
               <p id="sidebarMonth"></p>
@@ -310,7 +310,7 @@
     <div>
 
       <h2>Motorista de Aplicativo</h2>
-      <p id="driverTanqueInfo" style="margin-top: 8px; font-weight: bold; color: #1e5d8f;"></p>
+      <p id="driverTanqueInfo"></p>
 
       <p>
         Controle diário de ganhos, combustível e desempenho.
@@ -433,12 +433,11 @@
 
       </div>
 
-      <p id="driverEstimativaCusto" style="margin-top: 12px; font-size: 14px; font-weight: bold; color: #1e5d8f; display: none;"></p>
+      <p id="driverEstimativaCusto" style="display: none;"></p>
 
       <button
         type="submit"
-        class="primary"
-        style="margin-top: 16px;">
+        class="primary">
 
         Salvar Registro
 
@@ -506,7 +505,7 @@
     <div id="auth-screen" class="auth-screen">
       <div class="auth-card">
         <div class="auth-header">
-          <div class="brand-mark">$</div>
+          <div class="brand-mark">R$</div>
           <h2>Finanças Pessoais</h2>
           <p id="auth-subtitle">Entre na sua conta para sincronizar seus dados</p>
         </div>
