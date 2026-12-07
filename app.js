@@ -884,6 +884,21 @@ document.querySelector("#kpiOverdueCard")?.addEventListener("keydown", (event) =
     openOverdueModal();
   }
 });
+// Cards do Dashboard que levam para a tela correspondente
+document.querySelectorAll(".kpi-chip[data-go-tab]").forEach((card) => {
+  const go = () => {
+    switchTab(card.dataset.goTab);
+    window.scrollTo({ top: 0 });
+  };
+  card.addEventListener("click", go);
+  card.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      go();
+    }
+  });
+});
+
 document.querySelector("#overdue-close")?.addEventListener("click", closeOverdueModal);
 document.querySelector("#overdue-modal")?.addEventListener("click", (event) => {
   if (event.target.id === "overdue-modal") closeOverdueModal();

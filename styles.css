@@ -1655,6 +1655,10 @@ tbody tr:last-child td {
 }
 
 .kpi-chip.clickable:hover {
+  background: rgba(214, 230, 220, 0.6);
+}
+
+.kpi-chip.warning.clickable:hover {
   background: var(--marker-soft);
 }
 
