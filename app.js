@@ -78,17 +78,17 @@ function updateDriverEstimates() {
   
   if (openTank) {
     info.textContent = `Valor disponível no tanque: ${money(openTank.fuel_value_remaining)}`;
-    info.style.color = "#1e5d8f";
+    info.style.color = "var(--ledger)";
     
     if (km && consumo && gasolina && consumo > 0) {
       const custo = (km / consumo) * gasolina;
       const rest = openTank.fuel_value_remaining - custo;
       if (rest < 0) {
         est.textContent = `Custo estimado desta corrida: ${money(custo)} — tanque não será suficiente!`;
-        est.style.color = "#8f1f1f";
+        est.style.color = "var(--red)";
       } else {
         est.textContent = `Custo estimado desta corrida: ${money(custo)} — vai restar ${money(rest)} no tanque`;
-        est.style.color = "#1e5d8f";
+        est.style.color = "var(--ledger)";
       }
       est.style.display = "block";
     } else {
@@ -96,7 +96,7 @@ function updateDriverEstimates() {
     }
   } else {
     info.textContent = "";
-    info.style.color = "#8f1f1f";
+    info.style.color = "var(--red)";
     est.style.display = "none";
   }
 }
