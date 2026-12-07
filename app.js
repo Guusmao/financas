@@ -475,17 +475,50 @@ async function ensureInstallmentsForMonth() {
   if (!pendingEntries.length) return;
 
   isSyncingInstallments = true;
-  const { data, error } = await supabase.from("entries").insert(pendingEntries).select();
-  isSyncingInstallments = false;
-  if (error) {
-    console.error("Erro ao gerar parcelas automáticas:", error);
-    return;
-  }
+  try {
+    // Confere no banco antes de gravar: outra carga em paralelo (ex.: login
+    // disparando loadData duas vezes) pode já ter criado estas parcelas, e o
+    // state.entries desta carga ainda não sabe disso. Era isso que duplicava
+    // as parcelas na virada do mês.
+    const monthStart = `${selectedMonth}-01`;
+    const [year, month] = selectedMonth.split("-").map(Number);
+    const nextMonth = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+    const { data: existing, error: existingError } = await supabase
+      .from("entries")
+      .select("*")
+      .eq("type", "Saída")
+      .gte("date", monthStart)
+      .lt("date", nextMonth)
+      .in("description", pendingEntries.map((entry) => entry.description));
+    if (existingError) {
+      console.error("Erro ao conferir parcelas existentes:", existingError);
+      return;
+    }
 
-  if (Array.isArray(data)) {
-    state.entries.push(...data.map((entry) => ({ ...entry, amount: Number(entry.amount) })));
+    const existingDescriptions = new Set((existing || []).map((entry) => entry.description));
+    (existing || []).forEach((entry) => {
+      if (!state.entries.some((item) => item.id === entry.id)) {
+        state.entries.push({ ...entry, amount: Number(entry.amount) });
+      }
+    });
+
+    const toInsert = pendingEntries.filter((entry) => !existingDescriptions.has(entry.description));
+    if (!toInsert.length) return;
+
+    const { data, error } = await supabase.from("entries").insert(toInsert).select();
+    if (error) {
+      console.error("Erro ao gerar parcelas automáticas:", error);
+      return;
+    }
+
+    if (Array.isArray(data)) {
+      state.entries.push(...data.map((entry) => ({ ...entry, amount: Number(entry.amount) })));
+    }
+  } finally {
+    isSyncingInstallments = false;
   }
 }
+
 
 function fillSelect(select, options) {
   select.innerHTML = `<option value="" disabled selected>Selecione uma categoria</option>` +
