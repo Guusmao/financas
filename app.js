@@ -748,7 +748,16 @@ function renderDashboard() {
   const kpiBillsPaid = document.querySelector("#kpiBillsPaid");
   const kpiBillsOverdue = document.querySelector("#kpiBillsOverdue");
   if (kpiBillsPaid) kpiBillsPaid.textContent = String(billsPaidCount);
-  if (kpiBillsOverdue) kpiBillsOverdue.textContent = String(billsOverdueCount);
+  // Levantamento geral: contas atrasadas de todos os meses até hoje
+  const overdueAll = overdueBillsAllMonths();
+  const overdueTotal = overdueAll.reduce((sum, item) => sum + item.amount, 0);
+  if (kpiBillsOverdue) kpiBillsOverdue.textContent = String(overdueAll.length);
+  const overdueInfo = document.querySelector("#kpiBillsOverdueInfo");
+  if (overdueInfo) {
+    overdueInfo.textContent = overdueAll.length
+      ? `${money(overdueTotal)} no total · ${billsOverdueCount} neste mês`
+      : "Nenhuma em aberto";
+  }
 
   const driverIncomeTotal = state.motorista
     .filter((registro) => yearMonth(registro.data) === selectedMonth)
@@ -780,6 +789,122 @@ function renderDashboard() {
 
 }
 
+// ==========================================================
+// Contas atrasadas em geral (todos os meses)
+// Mensal: do mês em que a conta foi cadastrada até o mês atual.
+// Parcelado: só os meses das parcelas. Só leitura, não cria registros.
+// ==========================================================
+function billMonthsUntilNow(bill) {
+  const currentMonth = todayIso().slice(0, 7);
+  const installment = parseInstallmentRecurrence(bill.recurrence);
+  let startMonth = installment
+    ? installment.startMonth
+    : String(bill.createdAt || "").slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(startMonth)) startMonth = currentMonth;
+
+  const months = [];
+  let [year, month] = startMonth.split("-").map(Number);
+  // limite de segurança: no máximo 5 anos para trás
+  for (let i = 0; i < 60; i += 1) {
+    const value = `${year}-${String(month).padStart(2, "0")}`;
+    if (value > currentMonth) break;
+    months.push(value);
+    month += 1;
+    if (month > 12) { month = 1; year += 1; }
+  }
+  return months;
+}
+
+function overdueBillsAllMonths() {
+  const list = [];
+  state.bills.filter((bill) => bill.active).forEach((bill) => {
+    billMonthsUntilNow(bill).forEach((month) => {
+      const progress = installmentProgressForMonth(bill.recurrence, month);
+      if (progress && !progress.inRange) return;
+      const status = billStatusForMonth(bill, month);
+      if (status.key !== "overdue") return;
+      list.push({
+        bill,
+        month,
+        dueDate: buildDueDateForMonth(month, bill.dueDay),
+        description: billDescriptionForMonth(bill, month),
+        amount: Number(bill.amount) || 0,
+      });
+    });
+  });
+  return list.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+
+function monthLabel(month) {
+  const [year, m] = month.split("-").map(Number);
+  const label = new Date(year, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function openOverdueModal() {
+  const modal = document.querySelector("#overdue-modal");
+  if (!modal) return;
+  const items = overdueBillsAllMonths();
+  const total = items.reduce((sum, item) => sum + item.amount, 0);
+  document.querySelector("#overdue-summary").textContent = items.length
+    ? `${items.length} ${items.length === 1 ? "conta atrasada" : "contas atrasadas"}, somando ${money(total)}.`
+    : "Nenhuma conta atrasada. Tudo em dia.";
+
+  const byMonth = new Map();
+  items.forEach((item) => {
+    if (!byMonth.has(item.month)) byMonth.set(item.month, []);
+    byMonth.get(item.month).push(item);
+  });
+
+  document.querySelector("#overdue-list").innerHTML = Array.from(byMonth.entries()).map(([month, monthItems]) => `
+    <section class="overdue-month">
+      <div class="overdue-month-head">
+        <h4>${monthLabel(month)}</h4>
+        <button class="mini-action" type="button" data-overdue-month="${month}">Abrir mês</button>
+      </div>
+      ${monthItems.map((item) => `<div class="list-row">
+        <div><strong>${escapeHtml(item.description)}</strong><small>${escapeHtml(item.bill.category)} · venceu ${dateLabel(item.dueDate)}</small></div>
+        <span class="amount">${money(item.amount)}</span>
+      </div>`).join("")}
+    </section>`).join("");
+
+  modal.classList.remove("hidden");
+  document.querySelector("#overdue-close")?.focus();
+}
+
+function closeOverdueModal() {
+  document.querySelector("#overdue-modal")?.classList.add("hidden");
+}
+
+document.querySelector("#kpiOverdueCard")?.addEventListener("click", openOverdueModal);
+document.querySelector("#kpiOverdueCard")?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openOverdueModal();
+  }
+});
+document.querySelector("#overdue-close")?.addEventListener("click", closeOverdueModal);
+document.querySelector("#overdue-modal")?.addEventListener("click", (event) => {
+  if (event.target.id === "overdue-modal") closeOverdueModal();
+  const monthBtn = event.target.closest("[data-overdue-month]");
+  if (!monthBtn) return;
+  // Usa o seletor de mês normal, igual a escolher o mês na mão
+  const main = document.querySelector("#monthSelector");
+  if (main) {
+    const month = monthBtn.dataset.overdueMonth;
+    if (!main.querySelector(`option[value="${month}"]`)) {
+      main.insertAdjacentHTML("afterbegin", `<option value="${month}">${monthLabel(month)}</option>`);
+    }
+    main.value = month;
+    main.dispatchEvent(new Event("change"));
+  }
+  closeOverdueModal();
+  switchTab("contas");
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeOverdueModal();
+});
+
 function emptyRow(text) {
   return `<div class="list-row"><div><strong>${text}</strong><small></small></div></div>`;
 }
@@ -801,7 +926,26 @@ function goalCard(goal) {
   </div>`;
 }
 
+// Seletor de mês da tela Contas Fixas: espelho do seletor do Dashboard.
+// Não tem lógica própria; ao trocar, repassa para o #monthSelector, que
+// continua sendo o único lugar que muda o mês e gera parcelas.
+function syncBillsMonthSelector() {
+  const main = document.querySelector("#monthSelector");
+  const mirror = document.querySelector("#billsMonthSelector");
+  if (!main || !mirror) return;
+  if (mirror.options.length !== main.options.length) mirror.innerHTML = main.innerHTML;
+  mirror.value = selectedMonth;
+}
+
+document.querySelector("#billsMonthSelector")?.addEventListener("change", (event) => {
+  const main = document.querySelector("#monthSelector");
+  if (!main || event.target.value === selectedMonth) return;
+  main.value = event.target.value;
+  main.dispatchEvent(new Event("change"));
+});
+
 function renderBills() {
+  syncBillsMonthSelector();
   const orderedBills = sortBills(state.bills);
   document.querySelector("#contasList").innerHTML = orderedBills.map((bill) => {
     const status = billStatusForMonth(bill, selectedMonth);
@@ -908,6 +1052,7 @@ async function loadData() {
       category: b.category,
       amount: Number(b.amount),
       dueDay: b.due_day,
+      createdAt: b.created_at || null,
       recurrence: b.recurrence,
       active: b.active
     }));
