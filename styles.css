@@ -1716,3 +1716,10 @@ tbody tr:last-child td {
   font-family: var(--font-display);
   font-size: 16px;
 }
+
+/* Linha de saldo no fim da tabela da Reserva */
+#reservaTable .reserve-total-row td {
+  font-weight: 700;
+  border-top: 3px double var(--rule-strong);
+  background: var(--sheet-2);
+}

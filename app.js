@@ -780,9 +780,10 @@ function renderDashboard() {
   document.querySelector("#dashboardMetas").innerHTML = state.goals.map(goalCard).join("") || emptyRow("Nenhuma meta cadastrada");
 
   document.querySelector("#dashboardReserva").textContent = money(total.reserva);
-  const reserveMonth = state.reserve.filter((item) => item.date.startsWith(selectedMonth));
-  document.querySelector("#reservaStatus").textContent = `${reserveMonth.length} movimentos`;
-  document.querySelector("#dashboardReservaMovimentos").innerHTML = reserveMonth.slice(-4).reverse().map((item) => `<div class="list-row">
+  // Últimos movimentos de todos os meses (o total guardado também é de todos os meses)
+  const reserveAll = state.reserve.slice().sort((a, b) => a.date.localeCompare(b.date));
+  document.querySelector("#reservaStatus").textContent = `${reserveAll.length} movimentos`;
+  document.querySelector("#dashboardReservaMovimentos").innerHTML = reserveAll.slice(-4).reverse().map((item) => `<div class="list-row">
     <div><strong>${dateLabel(item.date)}</strong><small>${escapeHtml(item.note || item.type)}</small></div>
     <span class="amount">${item.type === "Saída" ? "-" : ""}${money(item.amount)}</span>
   </div>`).join("") || emptyRow("Sem movimentos");
@@ -971,10 +972,13 @@ function renderGoals() {
 }
 
 function renderReserve() {
-  // Filtra movimentações de reserva por mês ativo
-  document.querySelector("#reservaTable").innerHTML = state.reserve.filter((item) => item.date.startsWith(selectedMonth)).slice().sort((a, b) => b.date.localeCompare(a.date)).map((item) => `<tr>
+  // Mostra o histórico inteiro da reserva (com data), para bater com o
+  // total do card, que soma todos os meses.
+  const items = state.reserve.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const saldo = items.reduce((sum, item) => sum + (item.type === "Entrada" ? toFiniteNumber(item.amount) : -toFiniteNumber(item.amount)), 0);
+  const rows = items.map((item) => `<tr>
     <td>${dateLabel(item.date)}</td>
-    <td>${money(item.amount)}</td>
+    <td>${item.type === "Saída" ? "-" : ""}${money(item.amount)}</td>
     <td>${escapeHtml(item.type)}</td>
     <td>${escapeHtml(item.note || "")}</td>
     <td>
@@ -982,6 +986,9 @@ function renderReserve() {
       <button class="row-action" data-delete-reserve="${item.id}" type="button">Excluir</button>
     </td>
   </tr>`).join("");
+  document.querySelector("#reservaTable").innerHTML = rows
+    ? rows + `<tr class="reserve-total-row"><td>Saldo</td><td>${money(saldo)}</td><td colspan="3"></td></tr>`
+    : `<tr><td colspan="5">Nenhuma movimentação na reserva.</td></tr>`;
 }
 
 function switchTab(tabId) {
