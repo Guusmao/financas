@@ -376,6 +376,15 @@ function billEntryForMonth(bill, month) {
   )) || null;
 }
 
+// Valor da conta num mês: se o mês já tem lançamento dessa conta, vale o
+// valor do lançamento (o que foi pago de fato). Assim, editar o valor da
+// conta hoje não muda o que aparece nos meses anteriores.
+function billAmountForMonth(bill, month) {
+  const monthEntry = billEntryForMonth(bill, month);
+  if (monthEntry && Number.isFinite(Number(monthEntry.amount))) return Number(monthEntry.amount);
+  return Number(bill.amount) || 0;
+}
+
 function billStatusForMonth(bill, month) {
   const monthEntry = billEntryForMonth(bill, month);
   if (monthEntry?.paid) {
@@ -398,7 +407,7 @@ function sortBills(bills) {
     let comparison = 0;
 
     if (billsSortBy === "amount") {
-      comparison = Number(a.amount) - Number(b.amount);
+      comparison = billAmountForMonth(a, selectedMonth) - billAmountForMonth(b, selectedMonth);
     } else if (billsSortBy === "name") {
       comparison = a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
     } else if (billsSortBy === "category") {
@@ -776,7 +785,7 @@ function renderDashboard() {
     const recurrenceText = recurrenceLabel(bill.recurrence, selectedMonth);
     return `<div class="list-row">
       <div><strong>${escapeHtml(bill.name)}</strong><small>${escapeHtml(bill.category)} · vence dia ${bill.dueDay} · ${escapeHtml(recurrenceText)}</small></div>
-      <div><span class="amount">${money(bill.amount)}</span><span class="status ${status.className}">${status.label}</span></div>
+      <div><span class="amount">${money(billAmountForMonth(bill, selectedMonth))}</span><span class="status ${status.className}">${status.label}</span></div>
     </div>`;
   }).join("") || emptyRow(showOnlyUnpaidBills ? "Nenhuma conta não paga" : "Nenhuma conta fixa");
 
@@ -833,7 +842,7 @@ function overdueBillsAllMonths() {
         month,
         dueDate: buildDueDateForMonth(month, bill.dueDay),
         description: billDescriptionForMonth(bill, month),
-        amount: Number(bill.amount) || 0,
+        amount: billAmountForMonth(bill, month),
       });
     });
   });
@@ -973,7 +982,7 @@ function renderBills() {
     return `<div class="data-card">
       <div>
         <strong>${escapeHtml(bill.name)}</strong>
-        <small>${escapeHtml(bill.category)} · ${money(bill.amount)} · dia ${bill.dueDay} · ${escapeHtml(recurrenceLabel(bill.recurrence, selectedMonth))} · ${bill.active ? "Ativa" : "Inativa"}</small>
+        <small>${escapeHtml(bill.category)} · ${money(billAmountForMonth(bill, selectedMonth))} · dia ${bill.dueDay} · ${escapeHtml(recurrenceLabel(bill.recurrence, selectedMonth))} · ${bill.active ? "Ativa" : "Inativa"}</small>
       </div>
       <div class="bill-actions">
         <span class="status ${status.className}">${status.label}</span>
@@ -2096,7 +2105,7 @@ document.querySelector("#exportPDF")?.addEventListener("click", () => {
           return [
             bill.name,
             bill.category,
-            money(bill.amount),
+            money(billAmountForMonth(bill, selectedMonth)),
             `Dia ${bill.dueDay}`,
             recurrenceLabel(bill.recurrence, selectedMonth),
             status.label,
