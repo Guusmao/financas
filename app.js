@@ -34,6 +34,10 @@ const supabaseUrl = viteEnv.VITE_SUPABASE_URL || runtimeConfig.SUPABASE_URL || "
 const supabaseAnonKey = viteEnv.VITE_SUPABASE_ANON_KEY || runtimeConfig.SUPABASE_ANON_KEY || "";
 const isConfigured = supabaseUrl && supabaseAnonKey && supabaseUrl !== "your_supabase_project_url";
 
+// Link de "Esqueci minha senha": o Supabase volta com #...type=recovery.
+// Lido antes de criar o cliente, que limpa o endereço depois de ler o token.
+let passwordRecoveryMode = /type=recovery/.test(window.location.hash);
+
 let supabase = null;
 if (isConfigured) {
   supabase = createClient(supabaseUrl, supabaseAnonKey);
@@ -1157,6 +1161,15 @@ async function checkAuth() {
   const appShell = document.querySelector(".app-shell");
   const authError = document.querySelector("#auth-error");
 
+  if (session && passwordRecoveryMode) {
+    // Entrou pelo link de recuperação: pede a nova senha antes de abrir o app
+    user = session.user;
+    authScreen.classList.remove("hidden");
+    appShell.classList.add("hidden");
+    showAuthPanel("newpass");
+    return;
+  }
+
   if (session) {
     user = session.user;
     authScreen.classList.add("hidden");
@@ -1285,6 +1298,7 @@ if (!isConfigured) {
 authToggleBtn.addEventListener("click", () => {
   isSignUpMode = !isSignUpMode;
   authError.classList.add("hidden");
+  document.querySelector("#auth-forgot-btn")?.classList.toggle("hidden", isSignUpMode);
   authForm.reset();
   if (isSignUpMode) {
     authSubtitle.textContent = "Crie uma conta para gerenciar suas finanças";
@@ -2161,9 +2175,130 @@ document.querySelector("#resetData").addEventListener("click", async () => {
   });
 });
 
+// ==========================================================
+// Esqueci minha senha + mostrar/ocultar senha
+// ==========================================================
+function showAuthPanel(panel) {
+  const loginForm = document.querySelector("#auth-form");
+  const resetForm = document.querySelector("#auth-reset-form");
+  const newPassForm = document.querySelector("#auth-newpass-form");
+  const forgotBtn = document.querySelector("#auth-forgot-btn");
+  const switchBox = document.querySelector(".auth-switch");
+  const subtitle = document.querySelector("#auth-subtitle");
+  const errorBox = document.querySelector("#auth-error");
+  const infoBox = document.querySelector("#auth-info");
+
+  errorBox.classList.add("hidden");
+  infoBox.classList.add("hidden");
+  loginForm.classList.toggle("hidden", panel !== "login");
+  forgotBtn.classList.toggle("hidden", panel !== "login");
+  switchBox.classList.toggle("hidden", panel !== "login");
+  resetForm.classList.toggle("hidden", panel !== "reset");
+  newPassForm.classList.toggle("hidden", panel !== "newpass");
+
+  if (panel === "reset") {
+    subtitle.textContent = "Informe o e-mail da sua conta para receber um link de nova senha";
+    const loginEmail = document.querySelector("#auth-email").value.trim();
+    const resetEmail = document.querySelector("#auth-reset-email");
+    if (loginEmail && !resetEmail.value) resetEmail.value = loginEmail;
+    resetEmail.focus();
+  } else if (panel === "newpass") {
+    subtitle.textContent = "Crie uma nova senha para a sua conta";
+    document.querySelector("#auth-new-password").focus();
+  } else {
+    subtitle.textContent = isSignUpMode
+      ? "Crie uma conta para gerenciar suas finanças"
+      : "Entre na sua conta para sincronizar seus dados";
+  }
+}
+
+function showAuthInfo(message) {
+  const infoBox = document.querySelector("#auth-info");
+  infoBox.textContent = message;
+  infoBox.classList.remove("hidden");
+}
+
+function showAuthErrorMessage(message) {
+  const errorBox = document.querySelector("#auth-error");
+  errorBox.textContent = message;
+  errorBox.classList.remove("hidden");
+}
+
+document.querySelector("#auth-forgot-btn")?.addEventListener("click", () => showAuthPanel("reset"));
+document.querySelector("#auth-reset-back")?.addEventListener("click", () => showAuthPanel("login"));
+
+document.querySelector("#auth-reset-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabase) return;
+  const submitBtn = document.querySelector("#auth-reset-submit");
+  const email = document.querySelector("#auth-reset-email").value.trim();
+  document.querySelector("#auth-error").classList.add("hidden");
+  document.querySelector("#auth-info").classList.add("hidden");
+  submitBtn.disabled = true;
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/`,
+  });
+
+  submitBtn.disabled = false;
+  if (error) {
+    showAuthErrorMessage(`Não foi possível enviar o link: ${error.message}`);
+    return;
+  }
+  showAuthInfo(`Se existir uma conta com ${email}, enviamos um link para criar uma nova senha. Confira a caixa de entrada e o spam.`);
+});
+
+document.querySelector("#auth-newpass-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabase) return;
+  const submitBtn = document.querySelector("#auth-newpass-submit");
+  const password = document.querySelector("#auth-new-password").value;
+  const confirmation = document.querySelector("#auth-new-password-confirm").value;
+  document.querySelector("#auth-error").classList.add("hidden");
+
+  if (password.length < 6) {
+    showAuthErrorMessage("A senha precisa ter pelo menos 6 caracteres.");
+    return;
+  }
+  if (password !== confirmation) {
+    showAuthErrorMessage("As duas senhas não são iguais. Digite de novo.");
+    return;
+  }
+
+  submitBtn.disabled = true;
+  const { error } = await supabase.auth.updateUser({ password });
+  submitBtn.disabled = false;
+
+  if (error) {
+    showAuthErrorMessage(`Não foi possível salvar a nova senha: ${error.message}`);
+    return;
+  }
+
+  passwordRecoveryMode = false;
+  if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search);
+  document.querySelector("#auth-newpass-form").reset();
+  showAuthPanel("login");
+  showToast("Senha alterada. Você já está conectado.");
+  await checkAuth();
+});
+
+// Botão de olho: mostra ou oculta o campo de senha ao lado
+document.addEventListener("click", (event) => {
+  const toggle = event.target.closest("[data-toggle-password]");
+  if (!toggle) return;
+  const input = document.getElementById(toggle.dataset.togglePassword);
+  if (!input) return;
+  const willShow = input.type === "password";
+  input.type = willShow ? "text" : "password";
+  toggle.setAttribute("aria-pressed", String(willShow));
+  toggle.setAttribute("aria-label", willShow ? "Ocultar senha" : "Mostrar senha");
+  toggle.classList.toggle("is-visible", willShow);
+});
+
 // App Initialization
 if (isConfigured) {
-  supabase.auth.onAuthStateChange(() => {
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") passwordRecoveryMode = true;
     checkAuth();
   });
   
