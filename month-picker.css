@@ -1,0 +1,164 @@
+/* Seletor de mês com visual próprio (month-picker.js) */
+.month-pill.is-enhanced {
+  min-width: 0;
+  padding: 6px 6px 6px 12px;
+}
+.month-pill.is-enhanced::after { display: none; }
+.month-pill.is-enhanced:focus-within { box-shadow: none; border-color: var(--rule-strong); }
+
+.mp-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mp-step,
+.mp-year-step {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ledger);
+  background: transparent;
+  cursor: pointer;
+}
+.mp-step:hover:not(:disabled),
+.mp-year-step:hover:not(:disabled) { background: var(--ledger-soft); }
+.mp-step:disabled,
+.mp-year-step:disabled { color: var(--rule-strong); cursor: default; }
+
+.mp-current {
+  flex: 1;
+  min-width: 150px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mp-current:hover,
+.mp-current[aria-expanded="true"] { background: var(--ledger-soft); }
+
+.mp-step:focus-visible,
+.mp-year-step:focus-visible,
+.mp-current:focus-visible,
+.mp-month:focus-visible,
+.mp-today:focus-visible {
+  outline: 2px solid var(--ledger);
+  outline-offset: 1px;
+}
+
+.mp-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -7px;
+  z-index: 60;
+  width: 280px;
+  padding: 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sheet);
+  background: var(--sheet);
+  box-shadow: 0 18px 40px -18px rgba(18, 59, 44, 0.45);
+}
+.mp-pop[hidden] { display: none; }
+
+.mp-year {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.mp-year-label {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ledger-deep);
+}
+
+.mp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.mp-month {
+  position: relative;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  color: var(--ink);
+  background: var(--sheet-2);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mp-month:hover:not(:disabled):not(.is-selected) {
+  border-color: var(--ledger);
+  background: var(--ledger-soft);
+}
+.mp-month.is-today::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--marker);
+  transform: translateX(-50%);
+}
+.mp-month.is-selected {
+  color: #fff;
+  background: var(--ledger-deep);
+}
+.mp-month:disabled {
+  color: var(--rule-strong);
+  background: transparent;
+  cursor: default;
+}
+
+.mp-today {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-field);
+  color: var(--ledger);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mp-today:hover { background: var(--ledger-soft); }
+.mp-today[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .mp-current { min-width: 0; }
+  .mp-pop { left: -7px; right: -7px; width: auto; }
+}
