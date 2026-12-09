@@ -2008,7 +2008,7 @@ document.body.addEventListener("click", async (event) => {
   }
 });
 
-// Data Export / Import / Reset
+// Data Export / Import
 document.querySelector("#exportPDF")?.addEventListener("click", () => {
   if (typeof window.jspdf === "undefined") {
     showToast("Biblioteca jsPDF não carregada.", "error");
@@ -2152,27 +2152,6 @@ document.querySelector("#exportPDF")?.addEventListener("click", () => {
 
   doc.save(`financas_${selectedMonth}.pdf`);
   showToast("PDF gerado com sucesso!");
-});
-
-document.querySelector("#resetData").addEventListener("click", async () => {
-  if (!supabase || !user) return;
-  showModal("Resetar Dados", "Isso vai apagar TODOS os seus dados (lançamentos, contas, metas, reserva e motorista) permanentemente. Essa ação não pode ser desfeita. Deseja continuar?", async () => {
-    try {
-      await Promise.all([
-        supabase.from('entries').delete().eq('user_id', user.id),
-        supabase.from('bills').delete().eq('user_id', user.id),
-        supabase.from('goals').delete().eq('user_id', user.id),
-        supabase.from('reserve').delete().eq('user_id', user.id),
-        supabase.from('motorista_registros').delete().eq('user_id', user.id)
-      ]);
-
-      await loadData();
-      showToast("Todos os dados foram apagados.");
-    } catch (err) {
-      console.error(err);
-      showToast("Erro ao resetar os dados.", "error");
-    }
-  });
 });
 
 // ==========================================================
