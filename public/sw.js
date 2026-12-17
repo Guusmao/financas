@@ -1,11 +1,10 @@
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const CACHE_NAME = `financas-static-${CACHE_VERSION}`;
 
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css",
-  "/motorista.js",
   "/site.webmanifest",
   "/config.js",
   "/icons/icon-16.png",

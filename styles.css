@@ -535,6 +535,11 @@ button:focus-visible,
   border-bottom-color: var(--ledger);
 }
 
+/* Resumo rápido do Dashboard: 3 colunas */
+.kpi-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* Total líquido do motorista é o número do mês */
 .summary-card:nth-child(2) strong {
   color: var(--ledger);
@@ -1536,6 +1541,10 @@ tbody tr:last-child td {
   .kpi-chip:nth-child(3),
   .summary-card:nth-child(3) {
     border-left: 0;
+  }
+
+  .kpi-chip:nth-child(3) {
+    grid-column: 1 / -1;
   }
 
   .kpi-chip:nth-child(n + 3),
