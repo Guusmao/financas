@@ -1,6 +1,3 @@
-import {
-  renderMotorista
-} from "./motorista.js";
 
 import { createClient } from '@supabase/supabase-js';
 
@@ -59,7 +56,6 @@ let editingBillId = null;
 let editingEntryId = null;
 let editingGoalId = null;
 let editingReserveId = null;
-let editingDriverId = null;
 let billsSortBy = "dueDay";
 let billsSortDirection = "asc";
 let historyChartInstance = null;
@@ -69,41 +65,7 @@ function money(value) {
   return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function updateDriverEstimates() {
-  const km = normalizeAmount(document.querySelector("#driverKm")?.value || 0);
-  const consumo = normalizeAmount(document.querySelector("#driverConsumo")?.value || 0);
-  const gasolina = normalizeAmount(document.querySelector("#driverGasolina")?.value || 0);
-  
-  const est = document.querySelector("#driverEstimativaCusto");
-  const info = document.querySelector("#driverTanqueInfo");
-  if (!est || !info) return;
 
-  const openTank = state.entries.find(e => e.type === "Saída" && e.category === "Abastecimento" && !e.fuel_closed);
-  
-  if (openTank) {
-    info.textContent = `Valor disponível no tanque: ${money(openTank.fuel_value_remaining)}`;
-    info.style.color = "var(--ledger)";
-    
-    if (km && consumo && gasolina && consumo > 0) {
-      const custo = (km / consumo) * gasolina;
-      const rest = openTank.fuel_value_remaining - custo;
-      if (rest < 0) {
-        est.textContent = `Custo estimado desta corrida: ${money(custo)} — tanque não será suficiente!`;
-        est.style.color = "var(--red)";
-      } else {
-        est.textContent = `Custo estimado desta corrida: ${money(custo)} — vai restar ${money(rest)} no tanque`;
-        est.style.color = "var(--ledger)";
-      }
-      est.style.display = "block";
-    } else {
-      est.style.display = "none";
-    }
-  } else {
-    info.textContent = "";
-    info.style.color = "var(--red)";
-    est.style.display = "none";
-  }
-}
 
 
 function showToast(message, type = "success") {
@@ -243,51 +205,6 @@ function normalizeAmount(value) {
 function toFiniteNumber(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function driverCusto(registro) {
-  const km = toFiniteNumber(registro?.quilometragem);
-  const consumo = toFiniteNumber(registro?.consumo_veiculo);
-  const gasolina = toFiniteNumber(registro?.preco_gasolina);
-  if (km <= 0 || consumo <= 0 || gasolina <= 0) return 0;
-  return (km / consumo) * gasolina;
-}
-
-async function adjustTankEntry(tankEntryId, delta) {
-  if (!supabase || !user || !tankEntryId || !Number.isFinite(delta) || delta === 0) {
-    return { ok: true, skipped: true };
-  }
-
-  const entry = state.entries.find((item) => item.id === tankEntryId);
-  if (!entry) {
-    return { ok: false, error: new Error("Abastecimento vinculado não encontrado no estado local.") };
-  }
-
-  const valorOriginal = Math.max(0, toFiniteNumber(entry.amount));
-  const atual = Math.max(0, toFiniteNumber(entry.fuel_value_remaining));
-  const proximo = Math.min(valorOriginal, Math.max(0, atual + delta));
-  const fechado = proximo === 0;
-
-  const { error } = await supabase
-    .from("entries")
-    .update({
-      fuel_value_remaining: proximo,
-      fuel_closed: fechado,
-    })
-    .eq("id", tankEntryId)
-    .eq("user_id", user.id);
-
-  if (error) {
-    return { ok: false, error };
-  }
-
-  state.entries = state.entries.map((item) => (
-    item.id === tankEntryId
-      ? { ...item, fuel_value_remaining: proximo, fuel_closed: fechado }
-      : item
-  ));
-
-  return { ok: true, remaining: proximo, closed: fechado };
 }
 
 function yearMonth(value) {
@@ -540,7 +457,7 @@ function fillSelect(select, options) {
 
 function setupMoneyInputs() {
   const moneyInputs = document.querySelectorAll(
-    'input[name="amount"], input[name="target"], input[name="saved"], #driverUber, #driver99, #driverGasolina, #driverKm, #driverConsumo'
+    'input[name="amount"], input[name="target"], input[name="saved"]'
   );
 
   moneyInputs.forEach((input) => {
@@ -551,13 +468,6 @@ function setupMoneyInputs() {
   });
 }
 
-function clearDriverForm() {
-  const fields = ["#driverData", "#driverUber", "#driver99", "#driverKm", "#driverGasolina", "#driverConsumo"];
-  fields.forEach((selector) => {
-    const input = document.querySelector(selector);
-    if (input) input.value = "";
-  });
-}
 
 function syncInstallmentsVisibility(contaForm) {
   if (!contaForm) return;
@@ -656,19 +566,6 @@ function resetReserveForm() {
   }
   setReserveFormMode(false);
   initForms();
-}
-
-function setDriverFormMode(isEditing) {
-  const submitBtn = document.querySelector("#driverForm button[type=\"submit\"]");
-  if (submitBtn) {
-    submitBtn.textContent = isEditing ? "Salvar edição" : "Adicionar";
-  }
-}
-
-function resetDriverForm() {
-  editingDriverId = null;
-  clearDriverForm();
-  setDriverFormMode(false);
 }
 
 function totals() {
@@ -771,13 +668,6 @@ function renderDashboard() {
       ? `${money(overdueTotal)} no total · ${billsOverdueCount} neste mês`
       : "Nenhuma em aberto";
   }
-
-  const driverIncomeTotal = state.motorista
-    .filter((registro) => yearMonth(registro.data) === selectedMonth)
-    .reduce((sum, registro) => sum + toFiniteNumber(registro.uber) + toFiniteNumber(registro.noventa_nove), 0);
-
-  const kpiDriverIncome = document.querySelector("#kpiDriverIncome");
-  if (kpiDriverIncome) kpiDriverIncome.textContent = money(driverIncomeTotal);
 
   const visibleBills = showOnlyUnpaidBills ? billsWithStatus.filter((item) => item.status.key !== "paid") : billsWithStatus;
   document.querySelector("#contasStatus").textContent = `${visibleBills.length}/${bills.length}`;
@@ -1035,8 +925,6 @@ function render() {
   renderBills();
   renderGoals();
   renderReserve();
-  renderMotorista(state.motorista, selectedMonth, money, dateLabel);
-  updateDriverEstimates();
 }
 
 function formData(form) {
@@ -1065,7 +953,8 @@ async function loadData() {
     if (billsRes.error) throw billsRes.error;
     if (goalsRes.error) throw goalsRes.error;
     if (reserveRes.error) throw reserveRes.error;
-    if (motoristaRes.error) throw motoristaRes.error;
+    // A aba Motorista foi removida; os registros antigos só entram nas entradas dos meses passados.
+    if (motoristaRes.error) console.warn("Registros de motorista indisponíveis:", motoristaRes.error);
 
     state.entries = (entriesRes.data || []).map(e => ({
       ...e,
@@ -1093,7 +982,7 @@ async function loadData() {
     }));
     state.goals = (goalsRes.data || []).map(g => ({ ...g, target: Number(g.target), saved: Number(g.saved) }));
     state.reserve = (reserveRes.data || []).map(r => ({ ...r, amount: Number(r.amount) }));
-    state.motorista = (motoristaRes.data || []).map((item) => ({
+    state.motorista = (motoristaRes.error ? [] : motoristaRes.data || []).map((item) => ({
       ...item,
       uber: Number(item.uber),
       noventa_nove: Number(item.noventa_nove),
@@ -1657,122 +1546,6 @@ document.querySelector("#reservaForm").addEventListener("submit", async (event) 
   resetReserveForm();
 });
 
-// ======================================================
-// MOTORISTA DE APLICATIVO
-// SALVAR REGISTRO
-// ======================================================
-
-document.querySelector("#driverForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabase || !user) return;
-
-  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
-  submitButton.disabled = true;
-
-  const existingRegistro = editingDriverId
-    ? state.motorista.find((item) => item.id === editingDriverId)
-    : null;
-  const openTank = !editingDriverId
-    ? state.entries.find((e) => e.type === "Saída" && e.category === "Abastecimento" && !e.fuel_closed)
-    : null;
-
-  const registro = {
-    user_id: user.id,
-    data: document.querySelector("#driverData").value,
-    uber: normalizeAmount(document.querySelector("#driverUber").value || 0),
-    noventa_nove: normalizeAmount(document.querySelector("#driver99").value || 0),
-    quilometragem: normalizeAmount(document.querySelector("#driverKm").value || 0),
-    preco_gasolina: normalizeAmount(document.querySelector("#driverGasolina").value || 0),
-    consumo_veiculo: normalizeAmount(document.querySelector("#driverConsumo").value || 0),
-    tank_entry_id: editingDriverId ? (existingRegistro?.tank_entry_id || null) : (openTank?.id || null),
-  };
-
-  const custoNovo = driverCusto(registro);
-  const custoAnterior = driverCusto(existingRegistro);
-
-  const { data: saved, error } = editingDriverId
-    ? await supabase
-        .from("motorista_registros")
-        .update(registro)
-        .eq("id", editingDriverId)
-        .eq("user_id", user.id)
-        .select()
-        .single()
-    : await supabase
-        .from("motorista_registros")
-        .insert(registro)
-        .select()
-        .single();
-
-  submitButton.disabled = false;
-
-  if (error) {
-    console.error(error);
-    alert(error.message);
-    return;
-  }
-
-  if (!editingDriverId && openTank && custoNovo > 0) {
-    const tankResult = await adjustTankEntry(openTank.id, -custoNovo);
-    if (!tankResult.ok) {
-      showToast("Registro salvo, mas houve erro ao debitar do tanque.", "error");
-      console.error("Erro ao debitar tanque:", tankResult.error);
-    } else if (tankResult.closed) {
-      showToast("O combustível do tanque acabou!", "info");
-    }
-  }
-
-  if (editingDriverId && existingRegistro?.tank_entry_id) {
-    const delta = custoAnterior - custoNovo;
-    if (delta !== 0) {
-      const tankResult = await adjustTankEntry(existingRegistro.tank_entry_id, delta);
-      if (!tankResult.ok) {
-        showToast("Registro atualizado, mas houve erro ao ajustar o tanque.", "error");
-        console.error("Erro ao ajustar tanque na edição:", tankResult.error);
-      } else if (tankResult.closed) {
-        showToast("O combustível do tanque acabou!", "info");
-      }
-    }
-  }
-
-  const registroMonth = String(registro.data || "").slice(0, 7);
-  if (/^\d{4}-\d{2}$/.test(registroMonth) && registroMonth !== selectedMonth) {
-    selectedMonth = registroMonth;
-    const monthSelector = document.querySelector("#monthSelector");
-    if (monthSelector) {
-      if (!monthSelector.querySelector(`option[value="${selectedMonth}"]`)) {
-        const [year, month] = selectedMonth.split("-").map(Number);
-        const optionDate = new Date(year, month - 1, 2);
-        const optionLabel = optionDate.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-        const capitalizedLabel = optionLabel.charAt(0).toUpperCase() + optionLabel.slice(1);
-        monthSelector.insertAdjacentHTML("beforeend", `<option value="${selectedMonth}">${capitalizedLabel}</option>`);
-      }
-      monthSelector.value = selectedMonth;
-    }
-    updateMonthLabels();
-  }
-
-  if (saved) {
-    const normalized = {
-      ...saved,
-      uber: Number(saved.uber),
-      noventa_nove: Number(saved.noventa_nove),
-      quilometragem: Number(saved.quilometragem),
-      preco_gasolina: Number(saved.preco_gasolina),
-      consumo_veiculo: Number(saved.consumo_veiculo),
-      tank_entry_id: saved.tank_entry_id || null,
-    };
-    state.motorista = editingDriverId
-      ? state.motorista.map((item) => (item.id === normalized.id ? normalized : item))
-      : [...state.motorista, normalized];
-    render();
-  }
-
-  event.currentTarget.reset();
-  resetDriverForm();
-  await loadData();
-});
-
 // Delete Actions
 document.body.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
@@ -1872,28 +1645,6 @@ document.body.addEventListener("click", async (event) => {
     return;
   }
 
-  const editDriverId = button.dataset.editDriver;
-  if (editDriverId) {
-    const registro = state.motorista.find((item) => item.id === editDriverId);
-    if (!registro) return;
-
-    const driverForm = document.querySelector("#driverForm");
-    if (!driverForm) return;
-
-    editingDriverId = registro.id;
-    document.querySelector("#driverData").value = registro.data;
-    document.querySelector("#driverUber").value = String(registro.uber);
-    document.querySelector("#driver99").value = String(registro.noventa_nove);
-    document.querySelector("#driverKm").value = String(registro.quilometragem);
-    document.querySelector("#driverGasolina").value = String(registro.preco_gasolina);
-    document.querySelector("#driverConsumo").value = String(registro.consumo_veiculo);
-
-    setDriverFormMode(true);
-    switchTab("motorista");
-    driverForm.scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
-  }
-
   const toggleBillPaidId = button.dataset.toggleBillPaid;
   if (toggleBillPaidId) {
     if (!supabase) {
@@ -1962,7 +1713,6 @@ document.body.addEventListener("click", async (event) => {
     { key: "deleteBill", table: "bills", stateKey: "bills" },
     { key: "deleteGoal", table: "goals", stateKey: "goals" },
     { key: "deleteReserve", table: "reserve", stateKey: "reserve" },
-    { key: "deleteDriver", table: "motorista_registros", stateKey: "motorista" },
   ];
   
   for (const map of maps) {
@@ -1971,40 +1721,12 @@ document.body.addEventListener("click", async (event) => {
       showModal("Confirmar exclusão", "Tem certeza que deseja excluir este item?", async () => {
         button.disabled = true;
 
-        if (map.key === "deleteDriver") {
-          const { data: registroMotorista, error: findDriverError } = await supabase
-            .from("motorista_registros")
-            .select("id, quilometragem, consumo_veiculo, preco_gasolina, tank_entry_id")
-            .eq("id", id)
-            .eq("user_id", user.id)
-            .single();
-
-          if (findDriverError) {
-            showToast("Erro ao localizar corrida antes da exclusão: " + findDriverError.message, "error");
-            button.disabled = false;
-            return;
-          }
-
-          if (registroMotorista?.tank_entry_id) {
-            const custo = driverCusto(registroMotorista);
-            if (custo > 0) {
-              const tankResult = await adjustTankEntry(registroMotorista.tank_entry_id, custo);
-              if (!tankResult.ok) {
-                showToast("Erro ao estornar combustível do tanque: " + tankResult.error.message, "error");
-                button.disabled = false;
-                return;
-              }
-            }
-          }
-        }
-
         const { error } = await supabase.from(map.table).delete().eq('id', id);
         if (!error) {
           if (map.key === "deleteBill" && id === editingBillId) resetBillForm();
           if (map.key === "deleteEntry" && id === editingEntryId) resetEntryForm();
           if (map.key === "deleteGoal" && id === editingGoalId) resetGoalForm();
           if (map.key === "deleteReserve" && id === editingReserveId) resetReserveForm();
-          if (map.key === "deleteDriver" && id === editingDriverId) resetDriverForm();
           state[map.stateKey] = state[map.stateKey].filter((item) => item.id !== id);
           render();
           showToast("Item excluído com sucesso!");
@@ -2293,9 +2015,6 @@ if (isConfigured) {
   checkAuth();
 }
 
-document.querySelector("#driverKm")?.addEventListener("input", updateDriverEstimates);
-document.querySelector("#driverConsumo")?.addEventListener("input", updateDriverEstimates);
-document.querySelector("#driverGasolina")?.addEventListener("input", updateDriverEstimates);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
