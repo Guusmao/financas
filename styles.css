@@ -1736,3 +1736,61 @@ tbody tr:last-child td {
   border-top: 3px double var(--rule-strong);
   background: var(--sheet-2);
 }
+
+/* Detalhes da conta (clique numa conta) */
+.bill-clickable {
+  cursor: pointer;
+}
+
+.bill-clickable:hover,
+.bill-clickable:focus-visible {
+  background: var(--sheet-2);
+  outline: none;
+}
+
+.bill-detail-summary {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--marker-soft);
+  color: var(--ink) !important;
+  font-weight: 600;
+}
+
+.bill-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.bill-stat {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-field);
+  background: var(--sheet-2);
+}
+
+.bill-stat small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bill-stat strong {
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.bill-stat.is-open strong {
+  color: var(--red);
+}
+
+.bill-progress {
+  grid-column: 1 / -1;
+}
+
+.bill-progress small {
+  color: var(--muted);
+  font-size: 12px;
+}
