@@ -276,6 +276,12 @@ function buildDueDateForMonth(month, dueDay) {
   return `${month}-${String(day).padStart(2, "0")}`;
 }
 
+// Parcelada só aparece nos meses das parcelas (nem antes, nem depois de concluída).
+function billAppliesToMonth(bill, month) {
+  const progress = installmentProgressForMonth(bill.recurrence, month);
+  return !progress || progress.inRange;
+}
+
 function billDescriptionForMonth(bill, month) {
   const progress = installmentProgressForMonth(bill.recurrence, month);
   if (progress && progress.inRange) {
@@ -640,7 +646,7 @@ function renderDashboard() {
   document.querySelector("#todayLabel").textContent = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
 
   // Contas fixas pagas/pendentes baseadas apenas no mês selecionado
-  const bills = state.bills.filter((bill) => bill.active);
+  const bills = state.bills.filter((bill) => bill.active && billAppliesToMonth(bill, selectedMonth));
   const toggleBtn = document.querySelector("#toggleUnpaidBills");
   if (toggleBtn) {
     toggleBtn.textContent = `Somente não pagas: ${showOnlyUnpaidBills ? "On" : "Off"}`;
@@ -1000,7 +1006,7 @@ document.querySelector("#billsMonthSelector")?.addEventListener("change", (event
 
 function renderBills() {
   syncBillsMonthSelector();
-  const orderedBills = sortBills(state.bills);
+  const orderedBills = sortBills(state.bills.filter((bill) => billAppliesToMonth(bill, selectedMonth)));
   document.querySelector("#contasList").innerHTML = orderedBills.map((bill) => {
     const status = billStatusForMonth(bill, selectedMonth);
     const paid = status.key === "paid";
@@ -1947,7 +1953,7 @@ document.querySelector("#exportPDF")?.addEventListener("click", () => {
   });
 
   // Contas Fixas
-  const activeBills = state.bills.filter((bill) => bill.active);
+  const activeBills = state.bills.filter((bill) => bill.active && billAppliesToMonth(bill, selectedMonth));
   addSectionTitle("Contas Fixas", tableEndY() + 12);
   doc.autoTable({
     startY: tableEndY() + 16,
