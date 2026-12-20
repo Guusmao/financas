@@ -1794,3 +1794,46 @@ tbody tr:last-child td {
   color: var(--muted);
   font-size: 12px;
 }
+
+.bill-pay {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-field);
+  background: var(--sheet-2);
+}
+
+.bill-pay h4 {
+  margin: 0 0 4px;
+}
+
+.bill-pay-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bill-pay-row {
+  display: flex;
+  gap: 8px;
+}
+
+.bill-pay-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.bill-pay-preview {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink) !important;
+}
+
+.bill-pay-preview:empty {
+  display: none;
+}
+
+.bill-pay-preview.is-error {
+  color: var(--red) !important;
+}
