@@ -673,7 +673,7 @@ function renderDashboard() {
   document.querySelector("#contasStatus").textContent = `${visibleBills.length}/${bills.length}`;
   document.querySelector("#dashboardContas").innerHTML = visibleBills.map(({ bill, status }) => {
     const recurrenceText = recurrenceLabel(bill.recurrence, selectedMonth);
-    return `<div class="list-row">
+    return `<div class="list-row bill-clickable" data-bill-detail="${bill.id}" tabindex="0" title="Ver detalhes" aria-label="Ver detalhes de ${escapeHtml(bill.name)}">
       <div><strong>${escapeHtml(bill.name)}</strong><small>${escapeHtml(bill.category)} · vence dia ${bill.dueDay} · ${escapeHtml(recurrenceText)}</small></div>
       <div><span class="amount">${money(billAmountForMonth(bill, selectedMonth))}</span><span class="status ${status.className}">${status.label}</span></div>
     </div>`;
@@ -824,6 +824,141 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeOverdueModal();
 });
 
+// ==========================================================
+// Detalhes de uma conta (abre ao clicar na conta)
+// Parcelado: total, parcelas pagas, quantas faltam e quanto falta pagar.
+// Mensal: valor por mês, quanto já foi pago e meses em aberto.
+// Só leitura: não cria nem altera registros.
+// ==========================================================
+function addMonths(month, count) {
+  let [year, m] = month.split("-").map(Number);
+  m += count;
+  year += Math.floor((m - 1) / 12);
+  m = ((m - 1) % 12 + 12) % 12 + 1;
+  return `${year}-${String(m).padStart(2, "0")}`;
+}
+
+function billDetailMonths(bill) {
+  const installment = parseInstallmentRecurrence(bill.recurrence);
+  if (installment) {
+    return Array.from({ length: installment.totalInstallments }, (_, i) => addMonths(installment.startMonth, i));
+  }
+  return billMonthsUntilNow(bill);
+}
+
+function billDetailStat(label, value, extra = "") {
+  return `<div class="bill-stat${extra}"><small>${label}</small><strong>${value}</strong></div>`;
+}
+
+function openBillDetail(billId) {
+  const bill = state.bills.find((item) => item.id === billId);
+  const modal = document.querySelector("#bill-detail-modal");
+  if (!bill || !modal) return;
+
+  const installment = parseInstallmentRecurrence(bill.recurrence);
+  const currentMonth = todayIso().slice(0, 7);
+  const rows = billDetailMonths(bill).map((month) => {
+    const progress = installmentProgressForMonth(bill.recurrence, month);
+    return {
+      month,
+      number: progress?.currentInstallment || null,
+      amount: billAmountForMonth(bill, month),
+      status: billStatusForMonth(bill, month),
+      dueDate: buildDueDateForMonth(month, bill.dueDay),
+    };
+  });
+
+  const paidRows = rows.filter((row) => row.status.key === "paid");
+  const openRows = rows.filter((row) => row.status.key !== "paid");
+  const overdueRows = rows.filter((row) => row.status.key === "overdue");
+  const totalPaid = paidRows.reduce((sum, row) => sum + row.amount, 0);
+  const totalOpen = openRows.reduce((sum, row) => sum + row.amount, 0);
+  const totalOverdue = overdueRows.reduce((sum, row) => sum + row.amount, 0);
+
+  document.querySelector("#bill-detail-title").textContent = bill.name;
+  const sub = [bill.category, `vence dia ${bill.dueDay}`, installment ? "Parcelado" : bill.recurrence];
+  if (!bill.active) sub.push("Inativa");
+  document.querySelector("#bill-detail-sub").textContent = sub.join(" · ");
+
+  let stats = "";
+  let summary = "";
+  if (installment) {
+    const total = installment.totalInstallments;
+    const grandTotal = rows.reduce((sum, row) => sum + row.amount, 0);
+    const lastMonth = addMonths(installment.startMonth, total - 1);
+    const nowProgress = installmentProgressForMonth(bill.recurrence, currentMonth);
+    const percent = total ? Math.round((paidRows.length / total) * 100) : 0;
+    let nowText;
+    if (nowProgress?.inRange) nowText = `Este mês é a parcela ${nowProgress.currentInstallment} de ${total}.`;
+    else if (nowProgress?.finished) nowText = `A última parcela foi em ${monthLabel(lastMonth).toLowerCase()}.`;
+    else nowText = `A primeira parcela é em ${monthLabel(installment.startMonth).toLowerCase()}.`;
+
+    summary = openRows.length
+      ? `Faltam ${openRows.length} de ${total} parcelas (${money(totalOpen)}). ${nowText} Termina em ${monthLabel(lastMonth).toLowerCase()}.`
+      : `Todas as ${total} parcelas estão pagas. Conta quitada.`;
+
+    stats = [
+      billDetailStat("Valor total", money(grandTotal)),
+      billDetailStat("Valor da parcela", money(Number(bill.amount) || 0)),
+      billDetailStat("Parcelas pagas", `${paidRows.length} de ${total}`),
+      billDetailStat("Parcelas faltando", String(openRows.length), openRows.length ? " is-open" : ""),
+      billDetailStat("Já pago", money(totalPaid)),
+      billDetailStat("Falta pagar", money(totalOpen), totalOpen ? " is-open" : ""),
+    ].join("") + `<div class="bill-progress"><div class="progress"><i style="width:${percent}%"></i></div><small>${percent}% pago</small></div>`;
+  } else {
+    const since = rows[0]?.month || currentMonth;
+    summary = overdueRows.length
+      ? `${overdueRows.length} ${overdueRows.length === 1 ? "mês em atraso" : "meses em atraso"}, somando ${money(totalOverdue)}.`
+      : "Nenhum mês em atraso.";
+    stats = [
+      billDetailStat("Valor por mês", money(Number(bill.amount) || 0)),
+      billDetailStat("Custo por ano", money((Number(bill.amount) || 0) * 12)),
+      billDetailStat("Meses pagos", `${paidRows.length} de ${rows.length}`),
+      billDetailStat("Já pago", money(totalPaid)),
+      billDetailStat("Em atraso", money(totalOverdue), totalOverdue ? " is-open" : ""),
+      billDetailStat("Desde", monthLabel(since)),
+    ].join("");
+  }
+
+  const history = (installment ? rows : rows.slice().reverse()).map((row) => `<div class="list-row">
+      <div><strong>${row.number ? `Parcela ${row.number} · ` : ""}${monthLabel(row.month)}</strong><small>vence ${dateLabel(row.dueDate)}</small></div>
+      <div><span class="amount">${money(row.amount)}</span><span class="status ${row.status.className}">${row.status.label}</span></div>
+    </div>`).join("") || emptyRow("Sem meses para mostrar");
+
+  document.querySelector("#bill-detail-body").innerHTML = `
+    <p class="bill-detail-summary">${escapeHtml(summary)}</p>
+    <div class="bill-stats">${stats}</div>
+    <div class="overdue-month-head"><h4>${installment ? "Parcelas" : "Meses"}</h4></div>
+    ${history}`;
+
+  modal.classList.remove("hidden");
+  document.querySelector("#bill-detail-close")?.focus();
+}
+
+function closeBillDetail() {
+  document.querySelector("#bill-detail-modal")?.classList.add("hidden");
+}
+
+document.querySelector("#bill-detail-close")?.addEventListener("click", closeBillDetail);
+document.querySelector("#bill-detail-modal")?.addEventListener("click", (event) => {
+  if (event.target.id === "bill-detail-modal") closeBillDetail();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeBillDetail();
+});
+document.body.addEventListener("click", (event) => {
+  if (event.target.closest("button, a, input, select")) return;
+  const card = event.target.closest("[data-bill-detail]");
+  if (card) openBillDetail(card.dataset.billDetail);
+});
+document.body.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest?.("[data-bill-detail]");
+  if (!card || event.target !== card) return;
+  event.preventDefault();
+  openBillDetail(card.dataset.billDetail);
+});
+
 function emptyRow(text) {
   return `<div class="list-row"><div><strong>${text}</strong><small></small></div></div>`;
 }
@@ -869,7 +1004,7 @@ function renderBills() {
   document.querySelector("#contasList").innerHTML = orderedBills.map((bill) => {
     const status = billStatusForMonth(bill, selectedMonth);
     const paid = status.key === "paid";
-    return `<div class="data-card">
+    return `<div class="data-card bill-clickable" data-bill-detail="${bill.id}" tabindex="0" title="Ver detalhes" aria-label="Ver detalhes de ${escapeHtml(bill.name)}">
       <div>
         <strong>${escapeHtml(bill.name)}</strong>
         <small>${escapeHtml(bill.category)} · ${money(billAmountForMonth(bill, selectedMonth))} · dia ${bill.dueDay} · ${escapeHtml(recurrenceLabel(bill.recurrence, selectedMonth))} · ${bill.active ? "Ativa" : "Inativa"}</small>
