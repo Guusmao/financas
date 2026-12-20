@@ -925,14 +925,198 @@ function openBillDetail(billId) {
       <div><span class="amount">${money(row.amount)}</span><span class="status ${row.status.className}">${row.status.label}</span></div>
     </div>`).join("") || emptyRow("Sem meses para mostrar");
 
+  const payBox = billPayableRows(bill).length ? `
+    <div class="bill-pay">
+      <h4>Pagar um valor</h4>
+      <p class="bill-pay-hint">Pagou mais que ${installment ? "a parcela" : "o mês"}? Coloque o valor: o app quita ${installment ? "a próxima parcela" : "o próximo mês"} em aberto e abate o que sobrar ${installment ? "da parcela seguinte" : "do mês seguinte"}.</p>
+      <div class="bill-pay-row">
+        <input id="bill-pay-amount" type="text" inputmode="decimal" placeholder="Ex.: 1.000,00" aria-label="Valor pago" autocomplete="off" />
+        <button id="bill-pay-confirm" class="row-action pay" type="button" disabled>Pagar</button>
+      </div>
+      <p id="bill-pay-preview" class="bill-pay-preview" aria-live="polite"></p>
+    </div>` : "";
+
   document.querySelector("#bill-detail-body").innerHTML = `
     <p class="bill-detail-summary">${escapeHtml(summary)}</p>
     <div class="bill-stats">${stats}</div>
+    ${payBox}
     <div class="overdue-month-head"><h4>${installment ? "Parcelas" : "Meses"}</h4></div>
     ${history}`;
 
+  modal.dataset.billId = bill.id;
+  bindBillPayBox(bill);
   modal.classList.remove("hidden");
   document.querySelector("#bill-detail-close")?.focus();
+}
+
+// ==========================================================
+// Pagar um valor diferente do da parcela/mês.
+// Ex.: parcela de R$ 725, paga R$ 1.000 → a próxima parcela em aberto
+// fica paga e os R$ 275 que sobram são abatidos da parcela seguinte,
+// que passa a valer R$ 450 (continua em aberto).
+// ==========================================================
+function roundMoney(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+// Parcelas/meses ainda em aberto, na ordem em que vencem.
+// Parcelado: todas as parcelas não pagas. Mensal: meses em aberto até
+// hoje e mais 24 meses à frente (para poder adiantar).
+function billPayableRows(bill) {
+  const installment = parseInstallmentRecurrence(bill.recurrence);
+  let months = billDetailMonths(bill);
+  if (!installment) {
+    const currentMonth = todayIso().slice(0, 7);
+    const last = months[months.length - 1] || currentMonth;
+    for (let i = 1; i <= 24; i += 1) months.push(addMonths(last, i));
+  }
+  return months
+    .filter((month) => billStatusForMonth(bill, month).key !== "paid")
+    .map((month) => {
+      const progress = installmentProgressForMonth(bill.recurrence, month);
+      return {
+        month,
+        number: progress?.currentInstallment || null,
+        amount: roundMoney(billAmountForMonth(bill, month)),
+      };
+    })
+    .filter((row) => row.amount > 0);
+}
+
+function planBillPayment(bill, value) {
+  let remaining = roundMoney(value);
+  const steps = [];
+  for (const row of billPayableRows(bill)) {
+    if (remaining <= 0) break;
+    if (remaining >= row.amount) {
+      steps.push({ ...row, action: "pay", used: row.amount });
+      remaining = roundMoney(remaining - row.amount);
+    } else {
+      steps.push({ ...row, action: "reduce", used: remaining, newAmount: roundMoney(row.amount - remaining) });
+      remaining = 0;
+    }
+  }
+  return { steps, leftover: remaining };
+}
+
+function billRowLabel(row) {
+  return row.number ? `parcela ${row.number}` : monthLabel(row.month).toLowerCase();
+}
+
+function describeBillPayment(plan) {
+  const paid = plan.steps.filter((step) => step.action === "pay");
+  const reduced = plan.steps.find((step) => step.action === "reduce");
+  const parts = [];
+  if (paid.length) {
+    parts.push(`Quita ${paid.map((step) => `${billRowLabel(step)} (${money(step.amount)})`).join(", ")}.`);
+  }
+  if (reduced) {
+    parts.push(`${paid.length ? "Abate" : "Abate só"} ${money(reduced.used)} ${reduced.number ? "da" : "de"} ${billRowLabel(reduced)}, que passa de ${money(reduced.amount)} para ${money(reduced.newAmount)}.`);
+  }
+  return parts.join(" ");
+}
+
+function bindBillPayBox(bill) {
+  const input = document.querySelector("#bill-pay-amount");
+  const button = document.querySelector("#bill-pay-confirm");
+  const preview = document.querySelector("#bill-pay-preview");
+  if (!input || !button || !preview) return;
+
+  const update = () => {
+    const value = normalizeAmount(input.value);
+    preview.classList.remove("is-error");
+    if (!value) {
+      preview.textContent = "";
+      button.disabled = true;
+      return;
+    }
+    const plan = planBillPayment(bill, value);
+    if (plan.leftover > 0) {
+      const owed = roundMoney(value - plan.leftover);
+      preview.textContent = `Esse valor passa do que falta pagar (${money(owed)}). Coloque até ${money(owed)}.`;
+      preview.classList.add("is-error");
+      button.disabled = true;
+      return;
+    }
+    preview.textContent = describeBillPayment(plan);
+    button.disabled = false;
+  };
+
+  input.addEventListener("input", update);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !button.disabled) button.click();
+  });
+  button.addEventListener("click", async () => {
+    const value = normalizeAmount(input.value);
+    const plan = planBillPayment(bill, value);
+    if (!value || plan.leftover > 0 || !plan.steps.length) return;
+    button.disabled = true;
+    input.disabled = true;
+    const ok = await applyBillPayment(bill, plan, value);
+    input.disabled = false;
+    if (!ok) {
+      update();
+      return;
+    }
+    showToast(`Pagamento de ${money(value)} registrado em ${escapeHtml(bill.name)}.`);
+    render();
+    openBillDetail(bill.id);
+  });
+}
+
+async function applyBillPayment(bill, plan, value) {
+  if (!supabase || !user) {
+    alert("Configuração do Supabase necessária para registrar pagamento.");
+    return false;
+  }
+  const note = `Pagamento de ${money(value)} em ${dateLabel(todayIso())}`;
+
+  for (const step of plan.steps) {
+    const existing = billEntryForMonth(bill, step.month);
+    const isPay = step.action === "pay";
+    const stepNote = isPay ? note : `Abatido ${money(step.used)} do pagamento de ${money(value)} em ${dateLabel(todayIso())}`;
+    let result;
+    if (existing) {
+      const changes = isPay
+        ? { paid: true, amount: step.amount, note: stepNote }
+        : { amount: step.newAmount, note: stepNote };
+      result = await supabase
+        .from("entries")
+        .update(changes)
+        .eq("id", existing.id)
+        .eq("user_id", user.id)
+        .select()
+        .single();
+    } else {
+      result = await supabase
+        .from("entries")
+        .insert({
+          user_id: user.id,
+          date: buildDueDateForMonth(step.month, bill.dueDay),
+          type: "Saída",
+          category: bill.category,
+          description: billDescriptionForMonth(bill, step.month),
+          payment: "PIX",
+          amount: isPay ? step.amount : step.newAmount,
+          paid: isPay,
+          note: stepNote,
+        })
+        .select()
+        .single();
+    }
+
+    if (result.error) {
+      alert("Erro ao registrar pagamento: " + result.error.message);
+      return false;
+    }
+    const saved = { ...result.data, amount: Number(result.data.amount) };
+    if (existing) {
+      state.entries = state.entries.map((entry) => entry.id === existing.id ? { ...entry, ...saved } : entry);
+    } else {
+      state.entries.push(saved);
+    }
+  }
+  return true;
 }
 
 function closeBillDetail() {
