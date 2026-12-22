@@ -1743,6 +1743,44 @@ if (lancamentoForm) {
   });
 }
 
+// O pagamento de cada mês é ligado à conta pela descrição do lançamento
+// ("Nome" ou "Nome (n/N)"). Ao renomear a conta, os lançamentos antigos
+// precisam receber o nome novo, senão os meses pagos voltam como atrasados.
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function renameBillEntries(previousBill, newName) {
+  const installment = parseInstallmentRecurrence(previousBill.recurrence);
+  const pattern = installment
+    ? new RegExp(`^${escapeRegExp(previousBill.name)} \\((\\d+)/${installment.totalInstallments}\\)$`)
+    : null;
+
+  const changes = [];
+  state.entries.forEach((entry) => {
+    if (entry.type !== "Saída") return;
+    if (pattern) {
+      const match = entry.description.match(pattern);
+      if (match) changes.push({ entry, description: `${newName} (${match[1]}/${installment.totalInstallments})` });
+    } else if (entry.description === previousBill.name) {
+      changes.push({ entry, description: newName });
+    }
+  });
+
+  for (const change of changes) {
+    const { error } = await supabase
+      .from("entries")
+      .update({ description: change.description })
+      .eq("id", change.entry.id)
+      .eq("user_id", user.id);
+    if (error) {
+      alert("A conta foi renomeada, mas um pagamento antigo não acompanhou o nome novo: " + error.message);
+      continue;
+    }
+    change.entry.description = change.description;
+  }
+}
+
 document.querySelector("#contaForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!supabase || !user) return;
@@ -1765,6 +1803,10 @@ document.querySelector("#contaForm").addEventListener("submit", async (event) =>
   const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
   submitBtn.disabled = true;
 
+  const previousBill = editingBillId
+    ? state.bills.find((item) => item.id === editingBillId) || null
+    : null;
+
   const query = editingBillId
     ? supabase.from('bills').update(bill).eq('id', editingBillId).eq('user_id', user.id).select().single()
     : supabase.from('bills').insert(bill).select().single();
@@ -1785,7 +1827,11 @@ document.querySelector("#contaForm").addEventListener("submit", async (event) =>
       dueDay: saved.due_day,
       recurrence: saved.recurrence,
       active: saved.active,
+      createdAt: saved.created_at || previousBill?.createdAt || null,
     };
+    if (previousBill && previousBill.name !== normalized.name) {
+      await renameBillEntries(previousBill, normalized.name);
+    }
     state.bills = editingBillId
       ? state.bills.map((item) => (item.id === normalized.id ? normalized : item))
       : [...state.bills, normalized];
